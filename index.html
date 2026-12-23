@@ -28,13 +28,45 @@ button:hover,button.on{background:#ffd166;color:#10202e;border-color:#ffd166}
 #banner{position:fixed;left:50%;top:96px;transform:translateX(-50%);background:#ffd166;color:#10202e;font-weight:800;padding:10px 18px;border-radius:14px;z-index:3;text-align:center;width:max-content;max-width:90vw}#banner:empty{display:none}
 @media(max-width:700px){#tools{left:0;right:0;top:108px;flex-direction:row;overflow-x:auto;padding:0 12px}#tools button{white-space:nowrap;font-size:12px}#banner{top:150px}}
 @media(max-width:700px){header{padding:12px}header p{display:none}header h1{font-size:17px;line-height:1.2}header button,.sx button{padding:5px 9px!important;font-size:13px}#tools{top:64px!important}}@media(max-width:700px){#banner{top:108px}}
+#boot.read-mode{display:block;overflow:auto;text-align:left;padding:clamp(12px,4vw,36px);background:linear-gradient(155deg,#123a52,#07111c);font-weight:400}.read-panel{max-width:1100px;margin:auto}.read-header{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:1rem}.read-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:12px;margin:20px 0}.read-grid article{border:1px solid #ffffff26;background:#ffffff0d;padding:16px;border-radius:12px}.read-grid article p{margin-top:8px}.read-grid h2{font-size:1.15rem}.read-panel>p{max-width:70ch}header>div{min-width:0}header>div:last-child{flex-wrap:wrap;justify-content:flex-end;max-width:60%}#reset{min-height:36px}#card{overflow:auto;max-height:calc(100dvh - 175px)}@media(max-width:700px){#card{max-height:35dvh}#tools{max-width:100vw;overflow-x:auto;white-space:nowrap}header>div:last-child{gap:4px!important}header button{min-height:32px}}
+#tools button{background:#112f3ee6;border-color:#4f7c8c;border-radius:12px}#tools button.on,#tools button:hover{background:#ffd166;color:#10202e}#card{border-top:3px solid #ffd166;scrollbar-width:thin;scrollbar-color:#ffd166 transparent}#list{scrollbar-width:thin;scrollbar-color:#ffd166 #0b1b2b;background:linear-gradient(0deg,#0b1b2be6,transparent)}#list button{background:#153448;border-color:#426878}#list button:hover,#list button.on{background:#ffd166;color:#10202e}
 </style>
 </head>
 <body>
 <div id="boot">A carregar…</div>
-<script>{const t0=Date.now(),b=document.getElementById("boot");const i=setInterval(()=>{if(window.__ready){b.remove();clearInterval(i)}else if(Date.now()-t0>12000){b.textContent="Não foi possível carregar o 3D. Verifique a ligação à internet e o suporte a WebGL, depois recarregue a página."}},150)}</script>
+<script>
+(()=>{const b=document.getElementById("boot");const P={
+Niassa:['Niassa','Niassa','Lichinga',35.24,-13.31,0x2a9d8f,.85,'Planaltos, grandes áreas de floresta e a Reserva do Niassa, junto ao Lago Niassa.','Highlands, vast forests and the Niassa Reserve, beside Lake Niassa (Lake Malawi).'],
+'Cabo Delgado':['Cabo Delgado','Cabo Delgado','Pemba',40.52,-12.97,0xe76f51,.5,'Conhecida pela baía de Pemba, pelo arquipélago das Quirimbas e pelo gás natural da bacia do Rovuma.','Known for Pemba Bay, the Quirimbas archipelago and natural gas in the Rovuma basin.'],
+Nampula:['Nampula','Nampula','Nampula',39.27,-15.12,0xf4a261,.6,'Terra da Ilha de Moçambique, Património Mundial, e do porto de águas profundas de Nacala.','Home of the Island of Mozambique, a World Heritage site, and the deep-water port of Nacala.'],
+Zambezia:['Zambézia','Zambezia','Quelimane',36.89,-17.88,0x8ab17d,.55,'Vale fértil, coqueirais, os campos de chá de Gurué e o Monte Namúli.','Fertile valleys, coconut groves, the Gurué tea fields and Mount Namuli.'],
+Tete:['Tete','Tete','Tete',33.59,-16.16,0xe9c46a,.8,'Atravessada pelo rio Zambeze, acolhe a barragem de Cahora Bassa e o carvão de Moatize.','Crossed by the Zambezi, home to the Cahora Bassa dam and the Moatize coalfields.'],
+Manica:['Manica','Manica','Chimoio',33.48,-19.12,0xb5838d,1.05,'Região montanhosa onde fica o Monte Binga, o ponto mais alto do país.','Mountain region and home of Mount Binga, the country’s highest point.'],
+Sofala:['Sofala','Sofala','Beira',34.85,-19.84,0x457b9d,.4,'O porto da Beira e o Parque Nacional da Gorongosa são os seus grandes símbolos.','The port of Beira and Gorongosa National Park are its great landmarks.'],
+Inhambane:['Inhambane','Inhambane','Inhambane',35.38,-23.86,0x4cc9f0,.35,'Praias, coqueiros, o Tofo e o arquipélago do Bazaruto.','Beaches, palm trees, Tofo and the Bazaruto archipelago.'],
+Gaza:['Gaza','Gaza','Xai-Xai',33.64,-25.05,0x90be6d,.45,'O rio Limpopo, terras agrícolas e o Parque Nacional do Limpopo.','The Limpopo river, farmland and Limpopo National Park.'],
+Maputo:['Maputo (Província)','Maputo Province','Matola',32.46,-25.96,0x9b5de5,.5,'Pólo industrial da Matola, fronteiras com a África do Sul e Eswatini, e as praias da Ponta do Ouro.','The Matola industrial hub, borders with South Africa and Eswatini, and Ponta do Ouro beaches.'],
+MaputoCidade:['Maputo (Cidade)','Maputo City','Maputo',32.58,-25.965,0xff4d6d,.95,'A capital do país, junto à baía: avenidas com acácias, a estação dos CFM e muita vida cultural.','The national capital on the bay: acacia-lined avenues, the CFM railway station and a lively culture.']};
+const POP={Niassa:1810794,'Cabo Delgado':2320261,Nampula:5758920,Zambezia:5164732,Tete:2648941,Manica:1945994,Sofala:2259248,Inhambane:1488676,Gaza:1422460,Maputo:1968906,MaputoCidade:1120867};
+let fallback=false, lang=document.documentElement.lang==='en'?'en':'pt';
+try{lang=localStorage.getItem('lang')==='en'?'en':'pt'}catch{}
+function render(){
+fallback=true;b.classList.add("read-mode");b.replaceChildren();
+const mk=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+const section=mk('section','');section.className='read-panel';
+const header=mk('div','');header.className='read-header';
+const h=mk('h1',lang==='en'?'Mozambique · study mode':'Moçambique · modo de estudo');header.append(h);
+const toggle=mk('button',lang==='en'?'PT':'EN');toggle.type='button';toggle.onclick=()=>{lang=lang==='pt'?'en':'pt';render()}; header.append(toggle);section.append(header);
+section.append(mk('p',lang==='en'?'3D is unavailable. Explore this lightweight reference instead; no WebGL needed.':'O 3D está indisponível. Explore esta referência leve, sem necessidade de WebGL.'));
+const grid=mk('div','');grid.className='read-grid';
+for(const [k,d] of Object.entries(P)){const card=mk('article','');card.style.borderTop='4px solid #'+d[5].toString(16).padStart(6,'0');card.append(mk('h2',d[lang==='en'?1:0]),mk('p',(lang==='en'?'Capital: ':'Capital: ')+d[2]),mk('p',d[lang==='en'?8:7]),mk('p',(lang==='en'?'2017 census: ':'Censo 2017: ')+POP[k].toLocaleString(lang==='en'?'en-GB':'pt-PT')));grid.append(card)}
+section.append(grid);const retry=mk('button',lang==='en'?'Retry 3D':'Tentar 3D novamente');retry.onclick=()=>location.reload();section.append(retry);b.append(section);
+}
+const start=Date.now();const interval=setInterval(()=>{if(window.__ready){b.remove();clearInterval(interval)}else if(!fallback&&Date.now()-start>12000){render()}},200);
+})();
+</script>
 <noscript><p style="padding:24px">É necessário activar o JavaScript.</p></noscript>
-<header><div><h1 id="t"></h1><p id="s"></p></div><div style="display:flex;gap:8px"><button id="reset">⟲</button><button id="lang">EN</button></div></header>
+<header><div><h1 id="t"></h1><p id="s"></p></div><div style="display:flex;gap:8px"><button id="reset" aria-label="Repor vista / Reset view">⟲</button><button id="lang" aria-label="Idioma / Language">EN</button></div></header>
 <aside id="card" aria-live="polite"><h2></h2><div class="cap"></div><p></p></aside>
 <nav id="list"></nav><div id="tip"></div><small id="src"></small>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

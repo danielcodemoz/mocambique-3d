@@ -34,6 +34,13 @@ button:hover,button.on{background:#ffd166;color:#10202e;border-color:#ffd166}
 <style>
 .place-search{width:174px;max-width:55vw;flex:none;padding:10px 12px;color:#f4ffff;background:#103145;border:1px solid #6399a7;border-radius:12px;font:14px system-ui}.place-search::placeholder{color:#c2e3e8}.place-search:focus{outline:2px solid #ffcd63}.place-search+output{align-self:center;font:600 13px system-ui;color:#fff}.read-panel .place-search{margin:0 10px 14px 0}.read-grid article[hidden],#list button[hidden]{display:none}
 </style>
+<style>
+
+.read-grid article{background:linear-gradient(132deg,#214958,#142b3d);box-shadow:0 8px 22px #020b172b}.read-grid h2{color:#abeddb}.read-grid article p{line-height:1.6}.place-search{width:min(100%,32rem);padding:12px 16px;border:1px solid #81c8c3;border-radius:12px;background:#0a2432;color:white}.place-search::placeholder{color:#a9c1ce}.read-grid article:not([hidden]):only-child{max-width:42rem}#list button{min-height:42px}#card{box-shadow:0 18px 48px #04101f66}
+:is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid var(--accent,#879efa);outline-offset:3px}
+@media(pointer:coarse){button:not(.cell){min-height:40px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button,a,input{transition:none!important}}
+</style>
 </head>
 <body>
 <div id="boot">A carregar…</div>
@@ -79,7 +86,7 @@ search.oninput=()=>{
 search.oninput();
 section.append(search,counter,grid);const retry=mk('button',lang==='en'?'Retry 3D':'Tentar 3D novamente');retry.onclick=()=>location.reload();section.append(retry);b.append(section);
 }
-const start=Date.now();const interval=setInterval(()=>{if(window.__ready){b.remove();clearInterval(interval)}else if(!fallback&&Date.now()-start>12000){render()}},200);
+const start=Date.now();const interval=setInterval(()=>{if(window.__ready){b.remove();clearInterval(interval)}else if(!fallback&&Date.now()-start>2200){render()}},200);
 })();
 </script>
 <noscript><p style="padding:24px">É necessário activar o JavaScript.</p></noscript>

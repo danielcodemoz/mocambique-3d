@@ -56,7 +56,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 <style>
 .place-search{font-size:16px}#boot output{display:inline-block;margin:8px 12px}#list output{white-space:nowrap;color:#d5f8ff}
 </style>
-</head>
+<style>
+#tools{max-height:calc(100dvh - 215px);overflow:auto;scrollbar-width:thin}
+#tools button{min-width:128px;text-align:left;min-height:36px;font-weight:600;border-radius:9px}
+#tools button:disabled{opacity:.6;cursor:default}
+#measure select,#measure button{display:block;border-radius:9px;color:#edfcff;padding:8px 10px;background:#18384b;border:1px solid #537383;width:100%;font:inherit}
+#measure label{display:inline-block;width:48%;margin:10px 2% 0 0;font-size:14px}
+#measure output{display:block;font-size:26px;font-weight:700;color:#ffd166;margin-top:8px}
+#measure h4{margin:12px 0 8px}#measure meter{display:block;width:100%;margin:1px 0 10px}
+#measure div{font-size:13px}
+#card.measuring> :not(#measure){display:none}
+#help a{color:#a1e9e8}
+.elevation{display:block;margin-top:10px;color:#9ee5db}
+.legend{display:block;white-space:pre;margin-top:14px;font:11px system-ui;font-weight:600;padding-top:12px;background:linear-gradient(90deg,#60b59f,#418464,#c5ac68,#916d59,#f1e3c9) top/100% 7px no-repeat}
+@media(max-width:700px){#tools button{min-width:auto;min-height:34px;border-radius:10px}#card{max-height:29dvh}#measure select{font-size:16px}#measure h3{font-size:15px}}
+</style><style>#list .place-search{width:190px}#src{bottom:74px;font-size:11px;opacity:.85}#tools button.on{background:#d6f4ec;border-color:#b7eadf;color:#0d3940}#tools button:nth-child(-n+3).on{background:#ffd166;border-color:#ffd166;color:#10202e}
+@media(max-width:700px){#card:not(.measuring) p{font-size:12px}#list .place-search{width:184px}#card{bottom:72px}#card.measuring{max-height:30dvh;padding:8px 12px}#measure button{padding:4px}#measure div{font-size:12px}#measure h4{font-size:13px}#measure select{padding:5px 8px}#card.measuring h3{display:none}#measure label{margin-top:0}#measure output{font-size:19px}#measure h4{margin:6px 0}#measure meter{margin-bottom:4px}#tools{max-height:55px}}</style></head>
 <body>
 <div id="boot">A carregar…</div>
 <script>
@@ -151,10 +166,113 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,matchMedia("(pointer:coarse)").
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,200);
 const ctl=new OrbitControls(cam,renderer.domElement);
 ctl.enableDamping=true;ctl.enablePan=false;ctl.minDistance=7;ctl.maxDistance=70;ctl.maxPolarAngle=1.35;
-scene.add(new THREE.HemisphereLight(0xffffff,0x20344a,1.6));
-const sun=new THREE.DirectionalLight(0xfff1d0,2);sun.position.set(-8,14,6);scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xffffff,0x20344a,1.45));
+const sun=new THREE.DirectionalLight(0xfff1d0,2.35);sun.position.set(-12,10,-6);scene.add(sun);
 const X=lon=>(lon-35.5)*.95,Y=lat=>lat+18.7;   // plano do mapa
 const meshes={};
+// Sampled Mapzen elevation. The vertical scale is exaggerated for legibility.
+let dem=null,relief=false,mode='terrain';
+const styles=new Map();
+function metres(x,z){
+  const u=THREE.MathUtils.clamp((x/.95+6)*30,0,359.999);
+  const v=THREE.MathUtils.clamp((z+9.1)*30,0,539.999);
+  const i=Math.floor(u),j=Math.floor(v),n=j*361+i;
+  const a=THREE.MathUtils.lerp(dem[n],dem[n+1],u-i);
+  const b=THREE.MathUtils.lerp(dem[n+361],dem[n+362],u-i);
+  return (THREE.MathUtils.lerp(a,b,v-j)/4.8)**2;
+}
+const altitude=(x,z)=>.09+metres(x,z)*.00053;
+const stops=[[0,0x60b59f],[75,0x419c77],[300,0x418464],[650,0x7d975c],[1050,0xc5ac68],[1450,0xa87c52],[1900,0x916d59],[2400,0xf1e3c9]].map(([h,c])=>[h,new THREE.Color(c)]);
+const step=matchMedia('(pointer: coarse)').matches?.127:.085;
+function terrain(k){
+  const vertices=[],colors=[],indices=[],sides=[],border=[],pool=new Map();
+  const c=new THREE.Color();
+  function add(x,z){
+    const id=Math.round((x+20)*1e6)*4e7+Math.round((z+20)*1e6);
+    if(pool.has(id))return pool.get(id);
+    const i=vertices.length/3;
+    vertices.push(x,altitude(x,z),z);pool.set(id,i);
+    const m=metres(x,z);let j=1;
+    while(j<stops.length-1&&stops[j][0]<m)j++;
+    const [h0,a]=stops[j-1],[h1,b]=stops[j];
+    c.copy(a).lerp(b,Math.min(1,(m-h0)/(h1-h0)));
+    colors.push(c.r,c.g,c.b);
+    return i;
+  }
+  const mid=(a,b)=>a.clone().lerp(b,.5);
+  function divide(a,b,c){
+    const x=a.distanceToSquared(b),y=b.distanceToSquared(c),z=c.distanceToSquared(a);
+    const d=Math.max(x,y,z);
+    if(d<=step*step){
+      indices.push(add(a.x,-a.y),add(b.x,-b.y),add(c.x,-c.y));
+      return;
+    }
+    if(d===y)[a,b,c]=[b,c,a];else if(d===z)[a,b,c]=[c,a,b];
+    const m=mid(a,b);
+    divide(a,m,c);divide(m,b,c);
+  }
+  function skirt(a,b){
+    if(a.distanceToSquared(b)>step*step){
+      const m=mid(a,b);skirt(a,m);skirt(m,b);return;
+    }
+    const x=a.x,z=-a.y,u=b.x,v=-b.y;
+    const h=altitude(x,z),l=altitude(u,v);
+    sides.push(x,0,z,x,h,z,u,l,v,x,0,z,u,l,v,u,0,v);
+    border.push(x,h+.012,z,u,l+.012,v);
+  }
+  for(const ring of GEO[k]){
+    const pts=ring.map(([x,y])=>new THREE.Vector2(X(x),Y(y)));
+    const faces=THREE.ShapeUtils.triangulateShape(pts,[]);
+    for(const [a,b,c] of faces)divide(pts[a],pts[b],pts[c]);
+    pts.forEach((a,i)=>skirt(a,pts[(i+1)%pts.length]));
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingBox();
+  const rim=new THREE.Group();
+  for(const [data,line] of [[sides,false],[border,true]]){
+    const edge=new THREE.BufferGeometry();
+    edge.setAttribute('position',new THREE.Float32BufferAttribute(data,3));
+    if(!line)edge.computeVertexNormals();
+    rim.add(line?new THREE.LineSegments(edge,new THREE.LineBasicMaterial({color:0xeafff4,transparent:true,opacity:.72})):
+      new THREE.Mesh(edge,new THREE.MeshStandardMaterial({color:0x245e52,side:THREE.DoubleSide})));
+  }
+  const m=meshes[k];
+  m.parent.add(rim);
+  styles.set(k,{rim,g,geo:m.geometry,mat:m.material,top:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,side:THREE.DoubleSide})});
+}
+function landscape(){
+  relief=mode==='terrain'&&styles.size===Object.keys(P).length;
+  opt.pop=mode==='population';
+  for(const [k,t] of styles){
+    const m=meshes[k],dot=m.parent.children[2];
+    m.geometry=relief?t.g:t.geo;m.material=relief?t.top:t.mat;
+    m.parent.children[1].visible=!relief;t.rim.visible=relief;
+    m.parent.position.y=0;
+    dot.position.y=relief?altitude(dot.position.x,dot.position.z)+.09:HT[k]+.08;
+    dot.scale.setScalar(relief?.65:1);
+  }
+  if(!relief)applyPop();
+  else{
+    for(const m of Object.values(meshes))m.parent.scale.y=1;
+    drapeRivers();
+  }
+  extra();show();drawRoute();
+}
+async function loadElevation(){
+  try{
+    const res=await fetch('./atlas/elevation.bin');
+    if(!res.ok)throw Error();
+    dem=new Uint8Array(await res.arrayBuffer());
+    if(dem.length!==361*541)throw Error();
+    for(const k of Object.keys(P)){terrain(k);styles.get(k).rim.visible=false;await new Promise(r=>setTimeout(r,0))}
+    landscape();
+    el.dataset.terrain='ready';
+  }catch(err){
+    console.warn('Elevation',err);mode='provinces';el.dataset.terrain='unavailable';extra();
+  }
+}
 for(const [k,rings] of Object.entries(GEO)){
   const d=P[k],g=new THREE.Group();
   const shapes=rings.map(r=>new THREE.Shape(r.map(([a,b])=>new THREE.Vector2(X(a),Y(b)))));
@@ -167,7 +285,24 @@ for(const [k,rings] of Object.entries(GEO)){
   dot.position.set(X(d[3]),d[6]+.08,-Y(d[4]));g.add(dot);
   scene.add(g);meshes[k]=m;
 }
-const sea=new THREE.GridHelper(60,60,0x2b6f8f,0x17435c);sea.position.y=-.02;sea.material.transparent=true;sea.material.opacity=.35;scene.add(sea);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(155,155),new THREE.ShaderMaterial({
+  uniforms:{time:{value:0}},
+  vertexShader:`varying vec2 p;
+    void main(){
+      p=position.xy;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:`varying vec2 p;uniform float time;
+    void main(){
+      float d=length(p*vec2(.76,.56));
+      float wave=sin(27.*p.y+time+2.*sin(p.x*4.+time*.7))*sin(18.*p.y+p.x*3.+time*.55);
+      float glint=pow(max(0.,wave),6.);
+      vec3 color=mix(vec3(.012,.18,.225),vec3(.002,.019,.05),smoothstep(1.,13.,d));
+      gl_FragColor=vec4(color*(1.+wave*.038+glint*.17),1.);
+      #include <colorspace_fragment>
+    }`
+}));sea.rotation.x=-Math.PI/2;sea.position.y=-.04;scene.add(sea);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let hover=null,picked=null;
 function show(){
   const k=hover||picked,t=T[lang],d=P[k],i=lang==='pt'?0:1;
@@ -186,7 +321,7 @@ function pick(e){mouse.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);r
 const el=renderer.domElement;let down;
 el.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
 el.addEventListener('pointermove',e=>{
-  if(e.pointerType!=='mouse')return;hover=e.buttons?null:pick(e);el.style.cursor=hover?'pointer':'grab';
+  if(e.pointerType!=='mouse'||measuring)return;hover=e.buttons?null:pick(e);el.style.cursor=hover?'pointer':'grab';
   const tip=$('#tip');tip.style.display=hover?'block':'none';
   if(hover){tip.textContent=P[hover][lang==='pt'?0:1];tip.style.left=e.clientX+'px';tip.style.top=e.clientY+'px'}
   show();
@@ -194,14 +329,20 @@ el.addEventListener('pointermove',e=>{
 el.addEventListener('pointerleave',()=>{hover=null;$('#tip').style.display='none';show()});
 function home(){
   const a=innerWidth/innerHeight,small=innerWidth<=700;
-  const dist=Math.max(31,small?20/a*.8:0);
-  ctl.target.set(0,0,small?1.5:.3);cam.position.set(0,dist*.82,dist*.57+ctl.target.z);ctl.update();
+  const dist=Math.max(34,small?Math.max(48,19/a):0);
+  ctl.target.set(0,0,small?5.2:1.1);cam.position.set(0,dist*.82,dist*.57+ctl.target.z);ctl.update();
 }
 function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
 addEventListener('resize',()=>{resize();home()});$('#reset').onclick=()=>{stopTour();fly=null;home()};
-resize();home();setLang();
+resize();home();
 renderer.setAnimationLoop(()=>{
-  for(const [k,m] of Object.entries(meshes)){const on=k===(hover||picked);m.parent.position.y+=((on?.45:0)-m.parent.position.y)*.15;m.material[0].emissive.setHex(on?0x333322:0)}
+  sea.material.uniforms.time.value=calm?0:performance.now()/1600;
+  for(const [k,m] of Object.entries(meshes)){
+    const on=!measuring&&(!quiz||quiz.wait)&&k===(hover||picked);
+    const mat=relief?m.material:m.material[0];
+    mat.emissive.setHex(on?0x483515:0);
+    m.parent.children[2].material.color.setHex(on||measuring&&(k===from||k===to)?0xffcc48:0xffffff);
+  }
   ctl.update();renderer.render(scene,cam);
 });
 
@@ -211,14 +352,46 @@ const POP={Niassa:1810794,'Cabo Delgado':2320261,Nampula:5758920,Zambezia:516473
 const X2={pt:{pop:'População',riv:'Rios e lagos',nb:'Países vizinhos',lb:'Nomes',quiz:'Jogo',tour:'Visita',png:'Fotografia',find:'Onde fica ',cap:'Que província tem a capital ',ok:'Certo! ',no:'Errado. Era ',end:'Fim! Acertou ',of:' de ',inh:' habitantes (2017)',pct:' do total nacional',src:'População: Censo de 2017 (Portal do Governo de Moçambique). Geografia: Natural Earth. Altura ilustrativa, excepto no modo População.'},
 en:{pop:'Population',riv:'Rivers & lakes',nb:'Neighbours',lb:'Labels',quiz:'Quiz',tour:'Tour',png:'Photo',find:'Where is ',cap:'Which province has the capital ',ok:'Correct! ',no:'Wrong. It was ',end:'Done! You scored ',of:' of ',inh:' inhabitants (2017)',pct:' of the national total',src:'Population: 2017 Census (Government of Mozambique portal). Geography: Natural Earth. Heights are illustrative except in Population mode.'}};
 const flat=(rings,color,y)=>{const g=new THREE.Group();for(const r of rings){const geo=new THREE.ShapeGeometry(new THREE.Shape(r.map(([a,b])=>new THREE.Vector2(X(a),Y(b)))));geo.rotateX(-Math.PI/2);const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:1}));m.position.y=y;g.add(m)}return g};
-const land=flat(CTX.land,0x26384a,.005),water=new THREE.Group();
+const land=flat(CTX.land,0x25434a,.005),water=new THREE.Group();
 water.add(flat(CTX.lake,0x2f9fe0,.03));
 scene.add(land,water);
+for(const mesh of land.children){
+  mesh.material.transparent=true;
+  mesh.material.onBeforeCompile=s=>{
+    s.vertexShader='varying vec2 ground;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      ground=position.xz;
+    `);
+    s.fragmentShader='varying vec2 ground;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+       float d=length((ground-vec2(-1.,0.))*vec2(1.12,.72));
+       diffuseColor.a*=1.-smoothstep(5.8,9.,d);
+       outgoingLight*=.89+.045*sin(ground.x*4.+sin(ground.y*8.));
+       #include <opaque_fragment>
+    `);
+  };
+}
 // os rios correm por cima do relevo
 const HT=Object.fromEntries(Object.keys(P).map(k=>[k,P[k][6]]));
 const rc=new THREE.Raycaster(),downV=new THREE.Vector3(0,-1,0),riverLines=[];
-for(const [name,parts] of Object.entries(CTX.river))for(const l of parts){const geo=new THREE.BufferGeometry();const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x6fd0ff}));line.userData.pts=l;water.add(line);riverLines.push(line)}
-function drapeRivers(){scene.updateMatrixWorld();for(const l of riverLines)l.geometry.setFromPoints(l.userData.pts.map(([a,b])=>{rc.set(new THREE.Vector3(X(a),30,-Y(b)),downV);const h=rc.intersectObjects(Object.values(meshes))[0];return new THREE.Vector3(X(a),(h?h.point.y:0)+.05,-Y(b))}))}
+for(const [name,parts] of Object.entries(CTX.river))for(const l of parts){if(!l.some(([lon,lat])=>lon>=29.5&&lon<=41.5&&lat>=-27&&lat<=-10))continue;const geo=new THREE.BufferGeometry();const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x6fd0ff}));const path=[];
+  for(let j=1;j<l.length;j++){
+    const [a,b]=l[j-1],[c,d]=l[j],n=Math.ceil(Math.hypot(c-a,d-b)*14);
+    for(let f=0;f<n;f++)path.push([a+(c-a)*f/n,b+(d-b)*f/n]);
+  }
+  path.push(l.at(-1));line.userData.pts=path;water.add(line);riverLines.push(line)}
+function drapeRivers(){
+  scene.updateMatrixWorld();
+  for(const l of riverLines){
+    l.geometry.setFromPoints(l.userData.pts.map(([a,b])=>{
+      const x=X(a),z=-Y(b);
+      if(relief)return new THREE.Vector3(x,altitude(x,z)+.042,z);
+      rc.set(new THREE.Vector3(x,30,z),downV);
+      const h=rc.intersectObjects(Object.values(meshes),false)[0];
+      return new THREE.Vector3(x,(h?h.point.y:0)+.05,z);
+    }));
+    l.geometry.computeBoundingSphere();
+  }
+}
 drapeRivers();
 const opt={pop:false,riv:true,nb:true,lb:true};
 const layer=document.createElement('div');document.body.append(layer);
@@ -232,11 +405,75 @@ function applyPop(){
   drapeRivers();
 }
 let fly=null,quiz=null,tour=null;
+let measuring=false,from='MaputoCidade',to='Sofala',route=null;
+const info=document.createElement('section');info.id='measure';$('#card').append(info);
+function distance(a,b){
+  const rad=Math.PI/180;
+  const h=Math.sin((a[4]-b[4])*rad/2)**2+Math.cos(a[4]*rad)*Math.cos(b[4]*rad)*Math.sin((a[3]-b[3])*rad/2)**2;
+  return 12742*Math.asin(Math.sqrt(Math.min(1,h)));
+}
+function drawRoute(){
+  if(route){scene.remove(route);route.geometry.dispose();route.material.dispose();route=null}
+  info.hidden=!measuring;
+  $('#card').classList.toggle('measuring',measuring);
+  if(!measuring)return;
+  const pos=k=>{const p=meshes[k].parent.children[2].position;
+    return new THREE.Vector3(p.x,p.y*meshes[k].parent.scale.y,p.z)};
+  const a=pos(from),b=pos(to),via=midpoint(a,b);
+  function midpoint(a,b){
+    const v=a.clone().lerp(b,.5);v.y=Math.max(a.y,b.y)+Math.min(4,a.distanceTo(b)*.45+.18);return v;
+  }
+  const curve=new THREE.QuadraticBezierCurve3(a,via,b);
+  route=new THREE.Mesh(new THREE.TubeGeometry(curve,64,.034,6,false),
+    new THREE.MeshBasicMaterial({color:0xffdb72,depthTest:false,transparent:true}));
+  route.renderOrder=4;scene.add(route);
+  const pt=lang==='pt';
+  const update=()=>{drawRoute();fly=null;home()};
+  const head=document.createElement('h3');head.textContent=pt?'Entre capitais':'Between capitals';
+  const selectCity=(key,label)=>{
+    const isOrigin=key===from,wrap=document.createElement('label'),s=document.createElement('select');
+    wrap.append(label,s);
+    for(const k of Object.keys(P))s.add(new Option(P[k][2],k));
+    s.value=key;
+    s.onchange=()=>{
+      if(key===from){if(s.value===to)to=from;from=s.value}
+      else{if(s.value===from)from=to;to=s.value}
+      update();
+      info.querySelectorAll('select')[isOrigin?0:1]?.focus();
+    };
+    return wrap;
+  };
+  const result=document.createElement('output');result.setAttribute('aria-live','polite');
+  const num=n=>n.toLocaleString(pt?'pt-PT':'en-GB');
+  result.textContent='≈ '+num(Math.round(distance(P[from],P[to])))+' km';
+  const note=document.createElement('small');note.textContent=pt?'Em linha recta entre capitais.':'Direct distance between capitals.';
+  const pop=document.createElement('h4');pop.textContent=pt?'População provincial · 2017':'Provincial population · 2017';
+  info.replaceChildren(head,selectCity(from,pt?'De':'From'),selectCity(to,pt?'Até':'To'),result,note,pop);
+  for(const k of [from,to]){
+    const row=document.createElement('div');
+    row.textContent=P[k][pt?0:1]+' · '+num(POP[k]);
+    const bar=document.createElement('meter');bar.min=0;bar.max=max;bar.value=POP[k];bar.setAttribute('aria-label',P[k][pt?0:1]);
+    row.append(bar);info.append(row);
+  }
+  const done=document.createElement('button');done.textContent=pt?'Concluir':'Done';
+  done.onclick=()=>{measuring=false;drawRoute();extra();show()};info.append(done);
+}
+function measure(){
+  hover=null;$('#tip').style.display='none';
+  if(quiz)startQuiz();
+  stopTour();measuring=!measuring;
+  if(measuring){if(picked){from=picked;if(from===to)to=from==='Sofala'?'MaputoCidade':'Sofala'}fly=null;home()}
+  drawRoute();extra();show();
+}
+function changeMode(next){mode=next;landscape()}
 function focus(k){const d=P[k],t=new THREE.Vector3(X(d[3]),0,-Y(d[4]));const dir=cam.position.clone().sub(ctl.target).normalize();fly={t,p:t.clone().addScaledVector(dir,innerWidth<700?24:17)}}
-function select(k){picked=k;hover=null;show();focus(k);history.replaceState(null,'','#'+encodeURIComponent(k))}
+function select(k){
+  if(measuring){if(k===from)[from,to]=[to,from];else to=k;drawRoute();return}
+  picked=k;hover=null;show();focus(k);history.replaceState(null,'','#'+encodeURIComponent(k));
+}
 function stopTour(){if(tour){clearInterval(tour);tour=null;extra()}}
 function ask(){
-  if(quiz.n===quiz.list.length){banner.textContent=X2[lang].end+quiz.score+X2[lang].of+quiz.n+' 🎉';try{const b=Number(localStorage.getItem('moz-best'))||0;if(quiz.score>b)localStorage.setItem('moz-best',quiz.score)}catch{}quiz=null;setTimeout(()=>{if(!quiz){banner.textContent='';$('#list').style.visibility=''}},5000);return}
+  if(quiz.n===quiz.list.length){banner.textContent=X2[lang].end+quiz.score+X2[lang].of+quiz.n+' 🎉';try{const b=Number(localStorage.getItem('moz-best'))||0;if(quiz.score>b)localStorage.setItem('moz-best',quiz.score)}catch{}quiz=null;extra();show();setTimeout(()=>{if(!quiz){banner.textContent='';$('#list').style.visibility=''}},5000);return}
   const k=quiz.list[quiz.n];quiz.wait=false;picked=null;fly=null;home();show();
   banner.textContent=(quiz.n+1)+'/'+quiz.list.length+' · '+(quiz.n%2?X2[lang].cap+P[k][2]:X2[lang].find+P[k][lang==='pt'?0:1])+'?';
 }
@@ -244,20 +481,27 @@ function answer(k){
   if(!quiz||quiz.wait||!k)return;const good=quiz.list[quiz.n];quiz.wait=true;if(k===good)quiz.score++;
   banner.textContent=(k===good?'✅ '+X2[lang].ok:'❌ '+X2[lang].no)+P[good][lang==='pt'?0:1];picked=good;show();focus(good);quiz.n++;const round=quiz;setTimeout(()=>{if(quiz===round&&round.wait)ask()},1800);
 }
-function startQuiz(){stopTour();if(quiz){quiz=null;banner.textContent='';$('#list').style.visibility='';return}home();$('#list').style.visibility='hidden';quiz={list:Object.keys(P).sort(()=>Math.random()-.5),n:0,score:0};ask()}
-function startTour(){if(tour)return stopTour();quiz=null;banner.textContent='';$('#list').style.visibility='';let i=0;const ks=Object.keys(P),go=()=>{select(ks[i++%ks.length])};go();tour=setInterval(go,4500)}
+function startQuiz(){if(measuring)measure();hover=null;$('#tip').style.display='none';stopTour();if(quiz){quiz=null;banner.textContent='';$('#list').style.visibility='';show();return}home();$('#list').style.visibility='hidden';quiz={list:Object.keys(P).sort(()=>Math.random()-.5),n:0,score:0};ask()}
+function startTour(){if(measuring)measure();if(tour)return stopTour();quiz=null;banner.textContent='';$('#list').style.visibility='';let i=0;const ks=Object.keys(P),go=()=>{select(ks[i++%ks.length])};go();tour=setInterval(go,4500)}
 el.addEventListener('pointerdown',()=>{fly=null;if(tour)stopTour()});
 el.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<8){const k=pick(e);if(quiz)answer(k);else if(k)select(k)}});
-$('#reset').addEventListener('click',()=>{fly=null;stopTour()});
+$('#reset').addEventListener('click',()=>{fly=null;stopTour();if(measuring)measure();if(!quiz){hover=picked=null;history.replaceState(null,'',location.pathname+location.search);show()}});
 function photo(){renderer.render(scene,cam);const c=document.createElement('canvas');c.width=el.width;c.height=el.height;const g=c.getContext('2d');g.fillStyle='#0c2236';g.fillRect(0,0,c.width,c.height);g.drawImage(el,0,0);g.fillStyle='#fff';g.font=`700 ${c.width/36}px system-ui`;g.fillText($('#t').textContent+' · danielpro.dev',c.width*.03,c.height*.95);const a=document.createElement('a');a.href=c.toDataURL();a.download='mocambique-3d.png';document.body.append(a);a.click();a.remove()}
 function extra(){
   const x=X2[lang];
-  const btn=(txt,on,f)=>{const b=document.createElement('button');b.textContent=txt;b.className=on?'on':'';b.onclick=f;return b};
-  tools.replaceChildren(btn('👥 '+x.pop,opt.pop,()=>{opt.pop=!opt.pop;applyPop();extra();show()}),
-    btn('🌊 '+x.riv,opt.riv,()=>{water.visible=opt.riv=!opt.riv;extra()}),btn('🧭 '+x.nb,opt.nb,()=>{land.visible=opt.nb=!opt.nb;extra()}),
-    btn('🏷 '+x.lb,opt.lb,()=>{opt.lb=!opt.lb;extra()}),btn('❓ '+x.quiz,false,startQuiz),btn((tour?'■ ':'▶ ')+x.tour,!!tour,()=>{startTour();extra()}),btn('📷 '+x.png,false,photo));
+  const btn=(txt,on,f)=>{const b=document.createElement('button');b.textContent=txt;b.className=on?'on':'';if(f!==photo)b.setAttribute('aria-pressed',String(on));b.onclick=f;return b};
+  const pt=lang==='pt';
+  const terrainButton=btn(pt?'Relevo':'Terrain',relief,()=>changeMode('terrain'));
+  terrainButton.disabled=styles.size!==Object.keys(P).length;
+  if(el.dataset.terrain==='unavailable')terrainButton.textContent=pt?'Sem elevação':'DEM unavailable';
+  tools.replaceChildren(terrainButton,
+    btn(pt?'Províncias':'Provinces',mode==='provinces',()=>changeMode('provinces')),
+    btn(pt?'Medir e comparar':'Measure & compare',measuring,measure),
+    btn(x.pop,opt.pop,()=>changeMode(opt.pop?'provinces':'population')),
+    btn(x.riv,opt.riv,()=>{water.visible=opt.riv=!opt.riv;extra()}),btn(x.nb,opt.nb,()=>{land.visible=opt.nb=!opt.nb;extra()}),
+    btn(x.lb,opt.lb,()=>{opt.lb=!opt.lb;extra()}),btn(x.quiz,!!quiz,()=>{startQuiz();extra()}),btn((tour?'■ ':'▶ ')+x.tour,!!tour,()=>{startTour();extra()}),btn(x.png,false,photo));
   labels.forEach(([k,e])=>e.textContent=P[k][lang==='pt'?0:1]);
-  $('#src').textContent=x.src;
+  $('#src').textContent=relief?'Mapzen · USGS · Natural Earth · '+(pt?'Relevo ampliado · Censo 2017':'Exaggerated relief · 2017 census'):x.src;
 }
 const baseShow=show;
 show=function(){
@@ -265,7 +509,17 @@ show=function(){
   if(quiz&&!quiz.wait){$('#card').style.display='none';$('#tip').style.opacity=0;return}
   $('#card').style.display='';$('#tip').style.opacity=1;
   if(k){const x=X2[lang],s=document.createElement('strong');s.style.cssText='display:block;margin-top:8px';
-    s.textContent=POP[k].toLocaleString(lang==='pt'?'pt-PT':'en-GB')+x.inh+' · '+(POP[k]/total*100).toFixed(1)+'%'+x.pct;p.append(s)}
+    s.textContent=POP[k].toLocaleString(lang==='pt'?'pt-PT':'en-GB')+x.inh+' · '+(POP[k]/total*100).toFixed(1)+'%'+x.pct;p.append(s)
+    if(relief){
+      const d=P[k],alt=Math.round(metres(X(d[3]),-Y(d[4])));
+      const height=document.createElement('span');height.className='elevation';
+      height.textContent=(lang==='pt'?'Terreno perto de ':'Terrain near ')+d[2]+' ≈ '+alt+' m';
+      p.append(height);
+    }
+  }else if(relief){
+    p.textContent=lang==='pt'?'Explora a altitude ou compara duas capitais. O relevo foi ampliado para mostrar as diferenças de altura.':'Explore elevation or compare two capitals. Relief is exaggerated to reveal changes in height.';
+    const legend=document.createElement('span');legend.className='legend';legend.textContent='0                         1 000                       2 400 m';p.append(legend);
+  }
 };
 // pesquisa da lista usa select()
 function wire(){
@@ -293,7 +547,7 @@ function wire(){
   list.prepend(search,count);
 }
 const baseLang=setLang;
-setLang=function(){baseLang();wire();extra();if(quiz)ask()};
+setLang=function(){baseLang();wire();extra();drawRoute();if(quiz&&!quiz.wait)ask()};
 $('#lang').onclick=()=>{lang=lang==='pt'?'en':'pt';setLang()};
 setLang();
 try {
@@ -304,10 +558,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTour()}
 const v=new THREE.Vector3();
 (function tick(){
   if(fly){ctl.target.lerp(fly.t,.07);cam.position.lerp(fly.p,.07);if(cam.position.distanceTo(fly.p)<.05)fly=null}
-  for(const [k,e] of labels){const d=P[k];v.set(X(d[3]),meshes[k].parent.position.y+HT[k]*meshes[k].parent.scale.y+.1,-Y(d[4])).project(cam);
-    e.style.display=opt.lb&&!quiz&&k!=='MaputoCidade'&&v.z<1?'':'none';e.style.transform=`translate(${(v.x+1)/2*innerWidth}px,${(1-v.y)/2*innerHeight}px) translate(-50%,6px)`}
+  for(const [k,e] of labels){const d=P[k];v.set(X(d[3]),meshes[k].parent.position.y+meshes[k].parent.children[2].position.y*meshes[k].parent.scale.y+.1,-Y(d[4])).project(cam);
+    const name=measuring?P[k][2]:P[k][lang==="pt"?0:1];if(e.textContent!==name)e.textContent=name;e.style.display=opt.lb&&!quiz&&(measuring?(k===from||k===to):k!=='MaputoCidade')&&v.z<1?'':'none';e.style.transform=`translate(${(v.x+1)/2*innerWidth}px,${(1-v.y)/2*innerHeight}px) translate(-50%,6px)`}
   requestAnimationFrame(tick);
 })();
+loadElevation();
 window.__ready=true;
 </script>
 <style>
@@ -316,9 +571,9 @@ dialog{margin:auto;max-width:min(420px,92vw);border:1px solid #ffffff33;border-r
 #boot{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#0a1020;color:#fff;font:600 16px system-ui;text-align:center;padding:24px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
 </style>
-<dialog id="help"><h2></h2><ul></ul><p><a href="https://danielpro.dev" target="_blank" rel="noopener">danielpro.dev</a> · DanielPro Labs</p><form method="dialog"><button>OK</button></form></dialog>
+<dialog id="help"><h2></h2><ul></ul><p>Mapzen Terrain Tiles · USGS · <a href="./atlas/CREDITS.txt">Créditos / Credits</a></p><p><a href="https://danielpro.dev" target="_blank" rel="noopener">danielpro.dev</a> · DanielPro Labs</p><form method="dialog"><button>OK</button></form></dialog>
 <script>
-(()=>{const I={"title": "Moçambique 3D", "pt": ["Arraste para rodar; use a roda ou dois dedos para aproximar.", "Toque numa província (ou na lista) para abrir a ficha.", "«População» mostra o Censo de 2017 em altura e cor.", "«Jogo» testa o que sabe; «Visita» percorre o país."], "en": ["Drag to rotate; scroll or pinch to zoom.", "Tap a province (or the list) to open its card.", "“Population” shows the 2017 Census as height and colour.", "“Quiz” tests you; “Tour” travels the country."]},d=document,h=d.querySelector('#help');
+(()=>{const I={"title": "Moçambique 3D", "pt": ["Arraste para rodar; use a roda ou dois dedos para aproximar.", "Toque numa província (ou na lista) para abrir a ficha.", "«Relevo» usa elevações aproximadas e amplia a altura. «Províncias» usa blocos ilustrativos.", "Em «Medir e comparar», escolhe duas capitais para ver a distância directa e a população das províncias.", "«População» mostra o Censo de 2017 em altura e cor.", "«Jogo» testa o que sabe; «Visita» percorre o país."], "en": ["Drag to rotate; scroll or pinch to zoom.", "Tap a province (or the list) to open its card.", "Terrain uses sampled elevation with exaggerated height. Provinces uses illustrative blocks.", "Measure & compare shows the direct distance between two capitals and the population of each province.", "“Population” shows the 2017 Census as height and colour.", "“Quiz” tests you; “Tour” travels the country."]},d=document,h=d.querySelector('#help');
 const en=()=>d.documentElement.lang==='en';
 const box=d.createElement('span');box.className='sx';
 const mk=(t,l,f)=>{const b=d.createElement('button');b.type='button';b.textContent=t;b.title=l;b.setAttribute('aria-label',l);b.onclick=f;box.append(b);return b};

@@ -1,0 +1,1 @@
+Mapzen Terrain Tiles via AWS, Terrarium z6. SRTM data courtesy of the U.S. Geological Survey. https://github.com/tilezen/joerd/blob/master/docs/attribution.md · 361 x 541, NW 29.5 E 9.6 S, step 1/30 degree. Elevation (metres) = (byte / 4.8)^2. Sampled and quantised for illustrative relief.

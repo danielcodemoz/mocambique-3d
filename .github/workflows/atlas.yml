@@ -1,0 +1,46 @@
+name: Prepare public atlas
+on:
+  push:
+    branches: ['codex/atlas-input-11']
+    paths: ['.github/workflows/atlas.yml']
+permissions:
+  contents: write
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare attributed static data on this branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p atlas
+          command -v convert || (sudo apt-get update -qq && sudo apt-get install -y imagemagick)
+          for x in 37 38 39; do
+            for y in 33 34 35 36 37; do
+              curl -fsSL --retry 2 "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/6/$x/$y.png" -o "$x-$y.png"
+              convert "$x-$y.png" -depth 8 rgb:"$x-$y.rgb"
+            done
+          done
+          node <<'NODE'
+          const fs=require('fs'),tiles={};
+          for(let x=37;x<=39;x++) for(let y=33;y<=37;y++) tiles[x+'-'+y]=fs.readFileSync(x+'-'+y+'.rgb');
+          const buf=Buffer.alloc(361*541);let max=0;
+          for(let j=0;j<=540;j++)for(let i=0;i<=360;i++){
+            let lon=29.5+i/30,lat=-9.6-j/30;
+            let x=Math.floor((lon+180)/360*16384),y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*8192);
+            const a=tiles[(x>>8)+'-'+(y>>8)],k=3*((y%256)*256+x%256);
+            const h=Math.max(0,a[k]*256+a[k+1]-32768);
+            max=Math.max(max,h);
+            buf[j*361+i]=Math.min(255,Math.round(Math.sqrt(h)*4.8));
+          }
+          console.log('Region peak',max);
+          if(max<1800||max>5000)throw Error('Unexpected heights');
+          fs.writeFileSync('atlas/elevation.bin',buf);
+          NODE
+          echo "Mapzen Terrain Tiles via AWS, Terrarium z6. SRTM data courtesy of the U.S. Geological Survey. https://github.com/tilezen/joerd/blob/master/docs/attribution.md · 361 x 541, NW 29.5 E 9.6 S, step 1/30 degree. Elevation (metres) = (byte / 4.8)^2. Sampled and quantised for illustrative relief." > atlas/CREDITS.txt
+          du -h atlas/*
+          git add -- atlas
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Prepare static maps for review"
+          git push origin HEAD:refs/heads/codex/atlas-input-11

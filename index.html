@@ -41,6 +41,21 @@ button:hover,button.on{background:#ffd166;color:#10202e;border-color:#ffd166}
 @media(pointer:coarse){button:not(.cell){min-height:40px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button,a,input{transition:none!important}}
 </style>
+<style>
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #93e9ff;outline-offset:2px}
+#boot .open-3d{position:sticky;top:0;z-index:5;background:#a6f4e6;color:#071c2b;font-weight:700}
+#boot .read-panel{max-width:1120px;margin-inline:auto}
+#boot .read-grid article{border-radius:14px;line-height:1.6}
+#boot .read-grid article[hidden]{display:none}
+#boot .read-grid h2{font-size:1.2rem;letter-spacing:-.02em}
+#boot input,#boot select{min-height:44px;font-size:16px}
+#list{scroll-padding-inline:10px;scrollbar-width:thin}
+@media(max-width:700px){#card{max-width:calc(100vw - 28px);overscroll-behavior:contain}#list button,header button{min-height:40px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+<style>
+.place-search{font-size:16px}#boot output{display:inline-block;margin:8px 12px}#list output{white-space:nowrap;color:#d5f8ff}
+</style>
 </head>
 <body>
 <div id="boot">A carregar…</div>
@@ -81,12 +96,27 @@ search.oninput=()=>{
     item.hidden=!fold(item.querySelector('h2').textContent+' '+item.querySelector('p').textContent).includes(fold(search.value.trim()));
     if(!item.hidden)n++;
   }
-  counter.textContent=n+' / '+grid.children.length;
+  counter.textContent=n ? n+' / '+grid.children.length : (lang==='en'?'No matches. Clear the search.':'Sem resultados. Limpa a pesquisa.');
 };
+search.onkeydown=e=>{if(e.key==='Escape'){search.value='';search.oninput()}};
+counter.setAttribute('aria-live','polite');
 search.oninput();
-section.append(search,counter,grid);const retry=mk('button',lang==='en'?'Retry 3D':'Tentar 3D novamente');retry.onclick=()=>location.reload();section.append(retry);b.append(section);
+section.append(search,counter,grid);const retry=mk('button',lang==='en'?'Retry 3D':'Tentar 3D novamente');retry.onclick=()=>window.__ready?b.remove():location.reload();section.append(retry);b.append(section);
 }
-const start=Date.now();const interval=setInterval(()=>{if(window.__ready){b.remove();clearInterval(interval)}else if(!fallback&&Date.now()-start>2200){render()}},200);
+let reading = false;
+for (const event of ['pointerdown','keydown','scroll']) b.addEventListener(event,()=>{if(fallback)reading=true});
+const start=Date.now();
+const interval=setInterval(()=>{
+  if(window.__ready){
+    clearInterval(interval);
+    if(!reading){b.remove();return}
+    const open=document.createElement('button');
+    open.textContent=lang==='en'?'Open 3D':'Abrir 3D';
+    open.className='open-3d';
+    open.onclick=()=>b.remove();
+    b.prepend(open);
+  }else if(!fallback && Date.now()-start>2200) render();
+},200);
 })();
 </script>
 <noscript><p style="padding:24px">É necessário activar o JavaScript.</p></noscript>
@@ -113,11 +143,11 @@ Maputo:['Maputo (Província)','Maputo Province','Matola',32.46,-25.96,0x9b5de5,.
 MaputoCidade:['Maputo (Cidade)','Maputo City','Maputo',32.58,-25.965,0xff4d6d,.95,'A capital do país, junto à baía: avenidas com acácias, a estação dos CFM e muita vida cultural.','The national capital on the bay: acacia-lined avenues, the CFM railway station and a lively culture.']};
 const T={pt:{t:'Moçambique 3D',s:'As 11 províncias em relevo. Arraste para rodar, faça zoom e toque numa província.',cap:'Capital: ',h:'Explore o país',hp:'Passe o rato ou toque numa província para saber mais.',src:'Fronteiras: Natural Earth (domínio público), simplificadas. A altura dos blocos é ilustrativa, não representa a altitude real.'},
 en:{t:'Mozambique 3D',s:'All 11 provinces in relief. Drag to rotate, zoom and tap a province.',cap:'Capital: ',h:'Explore the country',hp:'Hover or tap a province to learn more.',src:'Borders: Natural Earth (public domain), simplified. Block heights are illustrative, not real elevation.'}};
-let lang='pt';try{lang=localStorage.getItem('lang')||'pt'}catch{}
+let lang='pt';try{lang=localStorage.getItem('lang')==='en'?'en':'pt'}catch{}
 const $=s=>document.querySelector(s);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){$('#card p').textContent='WebGL indisponível neste navegador.';throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio,matchMedia("(pointer:coarse)").matches ? 1.5 : 2));document.body.prepend(renderer.domElement);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,200);
 const ctl=new OrbitControls(cam,renderer.domElement);
 ctl.enableDamping=true;ctl.enablePan=false;ctl.minDistance=7;ctl.maxDistance=70;ctl.maxPolarAngle=1.35;
@@ -168,7 +198,7 @@ function home(){
   ctl.target.set(0,0,small?1.5:.3);cam.position.set(0,dist*.82,dist*.57+ctl.target.z);ctl.update();
 }
 function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
-addEventListener('resize',()=>{resize();home()});$('#reset').onclick=home;
+addEventListener('resize',()=>{resize();home()});$('#reset').onclick=()=>{stopTour();fly=null;home()};
 resize();home();setLang();
 renderer.setAnimationLoop(()=>{
   for(const [k,m] of Object.entries(meshes)){const on=k===(hover||picked);m.parent.position.y+=((on?.45:0)-m.parent.position.y)*.15;m.material[0].emissive.setHex(on?0x333322:0)}
@@ -204,15 +234,15 @@ function applyPop(){
 let fly=null,quiz=null,tour=null;
 function focus(k){const d=P[k],t=new THREE.Vector3(X(d[3]),0,-Y(d[4]));const dir=cam.position.clone().sub(ctl.target).normalize();fly={t,p:t.clone().addScaledVector(dir,innerWidth<700?24:17)}}
 function select(k){picked=k;hover=null;show();focus(k);history.replaceState(null,'','#'+encodeURIComponent(k))}
-function stopTour(){clearInterval(tour);tour=null}
+function stopTour(){if(tour){clearInterval(tour);tour=null;extra()}}
 function ask(){
-  if(quiz.n===quiz.list.length){banner.textContent=X2[lang].end+quiz.score+X2[lang].of+quiz.n+' 🎉';const b=+(localStorage.getItem('moz-best')||0);if(quiz.score>b)try{localStorage.setItem('moz-best',quiz.score)}catch{}quiz=null;setTimeout(()=>{if(!quiz){banner.textContent='';$('#list').style.visibility=''}},5000);return}
+  if(quiz.n===quiz.list.length){banner.textContent=X2[lang].end+quiz.score+X2[lang].of+quiz.n+' 🎉';try{const b=Number(localStorage.getItem('moz-best'))||0;if(quiz.score>b)localStorage.setItem('moz-best',quiz.score)}catch{}quiz=null;setTimeout(()=>{if(!quiz){banner.textContent='';$('#list').style.visibility=''}},5000);return}
   const k=quiz.list[quiz.n];quiz.wait=false;picked=null;fly=null;home();show();
   banner.textContent=(quiz.n+1)+'/'+quiz.list.length+' · '+(quiz.n%2?X2[lang].cap+P[k][2]:X2[lang].find+P[k][lang==='pt'?0:1])+'?';
 }
 function answer(k){
   if(!quiz||quiz.wait||!k)return;const good=quiz.list[quiz.n];quiz.wait=true;if(k===good)quiz.score++;
-  banner.textContent=(k===good?'✅ '+X2[lang].ok:'❌ '+X2[lang].no)+P[good][lang==='pt'?0:1];picked=good;show();focus(good);quiz.n++;setTimeout(()=>quiz&&ask(),1800);
+  banner.textContent=(k===good?'✅ '+X2[lang].ok:'❌ '+X2[lang].no)+P[good][lang==='pt'?0:1];picked=good;show();focus(good);quiz.n++;const round=quiz;setTimeout(()=>{if(quiz===round&&round.wait)ask()},1800);
 }
 function startQuiz(){stopTour();if(quiz){quiz=null;banner.textContent='';$('#list').style.visibility='';return}home();$('#list').style.visibility='hidden';quiz={list:Object.keys(P).sort(()=>Math.random()-.5),n:0,score:0};ask()}
 function startTour(){if(tour)return stopTour();quiz=null;banner.textContent='';$('#list').style.visibility='';let i=0;const ks=Object.keys(P),go=()=>{select(ks[i++%ks.length])};go();tour=setInterval(go,4500)}
@@ -225,7 +255,7 @@ function extra(){
   const btn=(txt,on,f)=>{const b=document.createElement('button');b.textContent=txt;b.className=on?'on':'';b.onclick=f;return b};
   tools.replaceChildren(btn('👥 '+x.pop,opt.pop,()=>{opt.pop=!opt.pop;applyPop();extra();show()}),
     btn('🌊 '+x.riv,opt.riv,()=>{water.visible=opt.riv=!opt.riv;extra()}),btn('🧭 '+x.nb,opt.nb,()=>{land.visible=opt.nb=!opt.nb;extra()}),
-    btn('🏷 '+x.lb,opt.lb,()=>{opt.lb=!opt.lb;extra()}),btn('❓ '+x.quiz,false,startQuiz),btn('▶ '+x.tour,false,startTour),btn('📷 '+x.png,false,photo));
+    btn('🏷 '+x.lb,opt.lb,()=>{opt.lb=!opt.lb;extra()}),btn('❓ '+x.quiz,false,startQuiz),btn((tour?'■ ':'▶ ')+x.tour,!!tour,()=>{startTour();extra()}),btn('📷 '+x.png,false,photo));
   labels.forEach(([k,e])=>e.textContent=P[k][lang==='pt'?0:1]);
   $('#src').textContent=x.src;
 }
@@ -254,7 +284,7 @@ function wire(){
       btn.hidden=!fold(btn.textContent+' '+P[btn.dataset.k][2]).includes(q);
       if(!btn.hidden)n++;
     }
-    count.textContent=q?String(n):'';
+    count.textContent=q?(n?String(n):(lang==='en'?'No results':'Sem resultados')):'';
   };
   search.onkeydown=e=>{
     if(e.key==='Enter')list.querySelector('button:not([hidden])')?.click();
@@ -266,7 +296,11 @@ const baseLang=setLang;
 setLang=function(){baseLang();wire();extra();if(quiz)ask()};
 $('#lang').onclick=()=>{lang=lang==='pt'?'en':'pt';setLang()};
 setLang();
-const h=decodeURIComponent(location.hash.slice(1));if(P[h])select(h);
+try {
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(Object.hasOwn(P,h))select(h);
+} catch { /* Keep the default view for an incomplete link. */ }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTour()});
 const v=new THREE.Vector3();
 (function tick(){
   if(fly){ctl.target.lerp(fly.t,.07);cam.position.lerp(fly.p,.07);if(cam.position.distanceTo(fly.p)<.05)fly=null}
